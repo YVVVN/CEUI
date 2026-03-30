@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>电池管理系统 - 协议调试终端</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', 'Roboto', 'Noto Sans', system-ui, -apple-system, 'Microsoft YaHei', sans-serif; background: #f0f4f8; margin: 0; padding: 20px; min-height: 100vh; }
+        .app-container { max-width: 1600px; width: 100%; margin: 0 auto; background: white; border-radius: 32px; box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.15); overflow: hidden; }
+        .connection-bar { background: #1e293b; padding: 18px 28px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; border-bottom: 1px solid #334155; }
+        .conn-buttons { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+        .conn-btn { background: #0f172a; border: none; padding: 10px 28px; border-radius: 60px; font-size: 1rem; font-weight: 600; color: #cbd5e6; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 10px; }
+        .conn-btn.active { background: #3b82f6; color: white; }
+        .conn-btn.disabled { opacity: 0.5; cursor: not-allowed; background: #334155; }
+        .baudrate-selector, .addr-selector, .ble-uuid-selector { background: #0f172a; padding: 5px 15px; border-radius: 40px; display: flex; align-items: center; gap: 12px; font-size: 0.85rem; color: #94a3b8; flex-wrap: wrap; }
+        #baudrateSelect, #customBaudrateInput, #deviceAddrInput,
+        #bleServiceUuid, #bleRxUuid, #bleTxUuid {
+            background: #334155; border: 1px solid #475569; color: white; padding: 6px 12px; border-radius: 30px; font-size: 0.85rem;
+        }
+        #deviceAddrInput, #bleServiceUuid, #bleRxUuid, #bleTxUuid { width: 180px; font-family: monospace; }
+        .status-area { background: #0f172a; padding: 8px 18px; border-radius: 40px; display: flex; align-items: center; gap: 12px; }
+        .status-led { width: 12px; height: 12px; border-radius: 50%; background-color: #475569; }
+        .status-led.connected { background-color: #10b981; box-shadow: 0 0 6px #10b981; }
+        .status-text { color: #94a3b8; }
+        .tabs { display: flex; border-bottom: 2px solid #e2e8f0; background: #ffffff; padding: 0 28px; gap: 8px; flex-wrap: wrap; }
+        .tab-btn { padding: 14px 28px; font-size: 1rem; font-weight: 600; background: none; border: none; cursor: pointer; color: #64748b; transition: 0.2s; border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+        .tab-content { display: none; padding: 24px 28px; background: #ffffff; }
+        .tab-content.active { display: block; }
+        .channels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px; }
+        .channel-card { background: #f8fafc; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; }
+        .card-header { background: #f1f5f9; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 8px; }
+        .card-title { font-weight: 700; font-size: 1rem; color: #1e293b; }
+        .card-period { font-size: 0.65rem; background: #cbd5e1; padding: 2px 8px; border-radius: 12px; font-family: monospace; }
+        .enable-checkbox { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; background: #e2e8f0; padding: 4px 10px; border-radius: 20px; }
+        .fields-container { padding: 12px 16px; max-height: 400px; overflow-y: auto; }
+        .field-row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-bottom: 1px solid #eef2ff; font-size: 0.85rem; flex-wrap: wrap; gap: 8px; }
+        .field-name { font-weight: 500; color: #334155; }
+        .field-value { font-family: monospace; color: #0f172a; font-weight: 500; word-break: break-all; }
+        .field-unit { color: #64748b; font-size: 0.7rem; margin-left: 4px; }
+        .field-input { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; width: 140px; font-family: monospace; font-size: 0.8rem; }
+        .send-group-btn { background: #3b82f6; color: white; border: none; border-radius: 20px; padding: 6px 16px; font-size: 0.8rem; cursor: pointer; margin-top: 12px; width: 100%; font-weight: 500; }
+        .upgrade-panel { max-width: 600px; margin: 0 auto; }
+        .upgrade-row { margin-bottom: 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .upgrade-row label { width: 100px; font-weight: 500; color: #334155; }
+        .upgrade-input { flex: 1; min-width: 200px; background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 12px; font-family: monospace; }
+        .upgrade-btn { background: #10b981; color: white; border: none; border-radius: 30px; padding: 10px 24px; font-size: 1rem; font-weight: 600; cursor: pointer; margin-top: 10px; width: 100%; }
+        .upgrade-btn.stop { background: #ef4444; }
+        .upgrade-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .progress-container { margin-top: 20px; background: #e2e8f0; border-radius: 20px; height: 20px; overflow: hidden; }
+        .progress-bar { width: 0%; height: 100%; background: #3b82f6; transition: width 0.3s; }
+        .raw-log-area { margin-top: 24px; background: #0f172a; border-radius: 20px; padding: 16px 20px; }
+        .raw-header { display: flex; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 12px; }
+        .raw-data { background: #010409; padding: 12px; border-radius: 12px; font-family: monospace; font-size: 0.75rem; max-height: 150px; overflow-y: auto; color: #cbd5e6; }
+        .small-btn { background: #334155; border: none; padding: 4px 12px; border-radius: 20px; color: white; font-size: 0.7rem; cursor: pointer; }
+        .action-bar { margin-bottom: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        .load-file-btn { background: #10b981; border: none; padding: 6px 16px; border-radius: 20px; color: white; font-size: 0.8rem; cursor: pointer; font-weight: 500; }
+        .file-info { font-size: 0.75rem; color: #64748b; margin-left: 8px; }
+        .encoding-select { background: #334155; color: white; border: 1px solid #475569; padding: 4px 8px; border-radius: 20px; font-size: 0.75rem; }
+        .device-warning { background: #fef9c3; color: #854d0e; padding: 8px 16px; border-radius: 12px; font-size: 0.8rem; margin-bottom: 12px; display: none; }
+        @media (max-width: 1000px) { .conn-buttons > div { flex-wrap: wrap; } .ble-uuid-selector { flex-wrap: wrap; } }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="connection-bar">
+        <div class="conn-buttons">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button id="usbConnectBtn" class="conn-btn">🔌 USB连接 (WebUSB)</button>
+                <button id="serialConnectBtn" class="conn-btn">💻 串口连接 (WebSerial)</button>
+                <div class="baudrate-selector" id="baudrateContainer">
+                    <label>波特率:</label>
+                    <select id="baudrateSelect">
+                        <option value="9600">9600</option>
+                        <option value="19200">19200</option>
+                        <option value="38400">38400</option>
+                        <option value="57600">57600</option>
+                        <option value="115200" selected>115200</option>
+                        <option value="230400">230400</option>
+                        <option value="460800">460800</option>
+                        <option value="921600">921600</option>
+                        <option value="custom">自定义</option>
+                    </select>
+                    <input type="text" id="customBaudrateInput" placeholder="自定义" style="display:none; width:90px;">
+                </div>
+                <div class="addr-selector">
+                    <label>📍 设备地址:</label>
+                    <input type="text" id="deviceAddrInput" value="0xF4" placeholder="0xF4">
+                </div>
+            </div>
+            <button id="bleConnectBtn" class="conn-btn">📶 蓝牙连接</button>
+        </div>
+        <div class="status-area">
+            <div id="statusLed" class="status-led"></div>
+            <div id="statusText" class="status-text">未连接</div>
+            <div id="deviceInfo" class="status-text">—</div>
+        </div>
+    </div>
+
+    <div id="deviceWarning" class="device-warning">
+        ⚠️ 当前浏览器不支持 WebSerial，请使用 Chrome/Edge 桌面版；手机端请使用「USB连接」或「蓝牙连接」
+    </div>
+
+    <div style="background: #f8fafc; padding: 12px 28px; border-bottom: 1px solid #e2e8f0; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;">
+        <div class="ble-uuid-selector">
+            <label>🔷 蓝牙服务UUID:</label>
+            <input type="text" id="bleServiceUuid" value="0000ff00-0000-1000-8000-00805f9b34fb">
+            <label>📥 接收特征UUID:</label>
+            <input type="text" id="bleRxUuid" value="0000ff01-0000-1000-8000-00805f9b34fb">
+            <label>📤 发送特征UUID:</label>
+            <input type="text" id="bleTxUuid" value="0000ff02-0000-1000-8000-00805f9b34fb">
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 12px;">
+            <label style="font-size:0.8rem; color:#475569;">协议编码:</label>
+            <select id="encodingSelect" class="encoding-select">
+                <option value="gbk">GBK (中文)</option>
+                <option value="utf-8">UTF-8</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="recv">📥 接收数据 (RECV)</button>
+        <button class="tab-btn" data-tab="send">📤 发送设置 (SEND)</button>
+        <button class="tab-btn" data-tab="upgrade">⬆️ 固件升级</button>
+    </div>
+
+    <div id="recvTab" class="tab-content active">
+        <div class="action-bar">
+            <button id="loadProtocolBtn" class="load-file-btn">📁 选择协议文件</button>
+            <span id="protocolFileName" class="file-info">未加载协议</span>
+            <button id="refreshRecvBtn" class="small-btn" style="background:#3b82f6;">🔄 刷新显示</button>
+            <button id="stopAllTimersBtn" class="small-btn">⏹️ 停止所有定时查询</button>
+        </div>
+        <div id="recvChannelsContainer" class="channels-grid">
+            <div style="padding: 40px; text-align: center; color: #64748b;">请先点击「选择协议文件」加载配置文件</div>
+        </div>
+    </div>
+
+    <div id="sendTab" class="tab-content">
+        <div class="action-bar">
+            <button id="loadProtocolBtnSend" class="load-file-btn">📁 选择协议文件</button>
+            <span id="protocolFileNameSend" class="file-info">未加载协议</span>
+            <button id="refreshSendBtn" class="small-btn" style="background:#3b82f6;">🔄 刷新显示</button>
+        </div>
+        <div id="sendChannelsContainer" class="channels-grid">
+            <div style="padding: 40px; text-align: center; color: #64748b;">请先点击「选择协议文件」加载配置文件</div>
+        </div>
+    </div>
+
+    <div id="upgradeTab" class="tab-content">
+        <div class="upgrade-panel">
+            <div class="upgrade-row">
+                <label>固件文件:</label>
+                <input type="file" id="firmwareFile" accept=".bin" class="upgrade-input">
+                <span id="firmwareName" class="file-info">未选择</span>
+            </div>
+            <div class="upgrade-row">
+                <label>设备地址:</label>
+                <input type="text" id="upgradeAddr" value="0xF4" class="upgrade-input" placeholder="0xF4 或 244">
+            </div>
+            <div class="upgrade-row">
+                <label>目标版本:</label>
+                <input type="text" id="targetVersion" value="0x0100" class="upgrade-input" placeholder="十六进制 0xXXXX">
+            </div>
+            <div class="upgrade-row">
+                <label style="width: auto;">跳过版本检查:</label>
+                <input type="checkbox" id="skipVersionCheck" style="margin-left: 16px;">
+            </div>
+            <div class="upgrade-row" style="gap: 12px;">
+                <button id="startUpgradeBtn" class="upgrade-btn">🚀 开始升级</button>
+                <button id="stopUpgradeBtn" class="upgrade-btn stop" disabled>⏹️ 停止升级</button>
+            </div>
+            <div class="progress-container">
+                <div id="progressBar" class="progress-bar" style="width:0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="raw-log-area">
+        <div class="raw-header">
+            <span>📟 通信日志</span>
+            <button id="clearLogBtn" class="small-btn">清空</button>
+        </div>
+        <div id="rawDataLog" class="raw-data">[系统] 就绪</div>
+    </div>
+</div>
+
+<script>
+    // ==================== CRC16-XMODEM 实现 ====================
+    const CrcCcittTable = new Uint16Array([
+        0x0000, 0x1021, 0x2042, 0x3063, 0x4084, 0x50A5, 0x60C6, 0x70E7,
+        0x8108, 0x9129, 0xA14A, 0xB16B, 0xC18C, 0xD1AD, 0xE1CE, 0xF1EF,
+        0x1231, 0x0210, 0x3273, 0x2252, 0x52B5, 0x4294, 0x72F7, 0x62D6,
+        0x9339, 0x8318, 0xB37B, 0xA35A, 0xD3BD, 0xC39C, 0xF3FF, 0xE3DE,
+        0x2462, 0x3443, 0x0420, 0x1401, 0x64E6, 0x74C7, 0x44A4, 0x5485,
+        0xA56A, 0xB54B, 0x8528, 0x9509, 0xE5EE, 0xF5CF, 0xC5AC, 0xD58D,
+        0x3653, 0x2672, 0x1611, 0x0630, 0x76D7, 0x66F6, 0x5695, 0x46B4,
+        0xB75B, 0xA77A, 0x9719, 0x8738, 0xF7DF, 0xE7FE, 0xD79D, 0xC7BC,
+        0x48C4, 0x58E5, 0x6886, 0x78A7, 0x0840, 0x1861, 0x2802, 0x3823,
+        0xC9CC, 0xD9ED, 0xE98E, 0xF9AF, 0x8948, 0x9969, 0xA90A, 0xB92B,
+        0x5AF5, 0x4AD4, 0x7AB7, 0x6A96, 0x1A71, 0x0A50, 0x3A33, 0x2A12,
+        0xDBFD, 0xCBDC, 0xFBBF, 0xEB9E, 0x9B79, 0x8B58, 0xBB3B, 0xAB1A,
+        0x6CA6, 0x7C87, 0x4CE4, 0x5CC5, 0x2C22, 0x3C03, 0x0C60, 0x1C41,
+        0xEDAE, 0xFD8F, 0xCDEC, 0xDDCD, 0xAD2A, 0xBD0B, 0x8D68, 0x9D49,
+        0x7E97, 0x6EB6, 0x5ED5, 0x4EF4, 0x3E13, 0x2E32, 0x1E51, 0x0E70,
+        0xFF9F, 0xEFBE, 0xDFDD, 0xCFFC, 0xBF1B, 0xAF3A, 0x9F59, 0x8F78,
+        0x9188, 0x81A9, 0xB1CA, 0xA1EB, 0xD10C, 0xC12D, 0xF14E, 0xE16F,
+        0x1080, 0x00A1, 0x30C2, 0x20E3, 0x5004, 0x4025, 0x7046, 0x6067,
+        0x83B9, 0x9398, 0xA3FB, 0xB3DA, 0xC33D, 0xD31C, 0xE37F, 0xF35E,
+        0x02B1, 0x1290, 0x22F3, 0x32D2, 0x4235, 0x5214, 0x6277, 0x7256,
+        0xB5EA, 0xA5CB, 0x95A8, 0x8589, 0xF56E, 0xE54F, 0xD52C, 0xC50D,
+        0x34E2, 0x24C3, 0x14A0, 0x0481, 0x7466, 0x6447, 0x5424, 0x4405,
+        0xA7DB, 0xB7FA, 0x8799, 0x97B8, 0xE75F, 0xF77E, 0xC71D, 0xD73C,
+        0x26D3, 0x36F2, 0x0691, 0x16B0, 0x6657, 0x7676, 0x4615, 0x5634,
+        0xD94C, 0xC96D, 0xF90E, 0xE92F, 0x99C8, 0x89E9, 0xB98A, 0xA9AB,
+        0x5844, 0x4865, 0x7806, 0x6827, 0x18C0, 0x08E1, 0x3882, 0x28A3,
+        0xCB7D, 0xDB5C, 0xEB3F, 0xFB1E, 0x8BF9, 0x9BD8, 0xABBB, 0xBB9A,
+        0x4A75, 0x5A54, 0x6A37, 0x7A16, 0x0AF1, 0x1AD0, 0x2AB3, 0x3A92,
+        0xFD2E, 0xED0F, 0xDD6C, 0xCD4D, 0xBDAA, 0xAD8B, 0x9DE8, 0x8DC9,
+        0x7C26, 0x6C07, 0x5C64, 0x4C45, 0x3CA2, 0x2C83, 0x1CE0, 0x0CC1,
+        0xEF1F, 0xFF3E, 0xCF5D, 0xDF7C, 0xAF9B, 0xBFBA, 0x8FD9, 0x9FF8,
+        0x6E17, 0x7E36, 0x4E55, 0x5E74, 0x2E93, 0x3EB2, 0x0ED1, 0x1EF0
+    ]);
+
+    function crc16(data, len) {
+        let crc = 0;
+        for (let i = 0; i < len; i++) {
+            const j = (crc >> 8) ^ data[i];
+            crc = (crc << 8) ^ CrcCcittTable[j];
+            crc &= 0xFFFF;
+        }
+        return crc;
+    }
+
+    function parseAddr(addrStr) {
+        addrStr = addrStr.trim();
+        if (addrStr.toLowerCase().startsWith('0x')) return parseInt(addrStr, 16);
+        return parseInt(addrStr, 10);
+    }
+
+    // ==================== 协议配置解析 ====================
+    let recvChannels = [], sendChannels = [], currentValues = new Map(), queryTimers = new Map();
+    let currentProtocolName = "";
+
+    function removeCommentsAndIfdefs(text) {
+        const lines = text.split(/\r?\n/);
+        const result = [];
+        let inIfdef = false;
+        for (let line of lines) {
+            if (line.trim().startsWith('#if 0')) { inIfdef = true; continue; }
+            if (line.trim().startsWith('#endif')) { inIfdef = false; continue; }
+            if (inIfdef) continue;
+            const commentIndex = line.indexOf('//');
+            if (commentIndex !== -1) line = line.substring(0, commentIndex);
+            line = line.trim();
+            if (line && !line.startsWith('#')) result.push(line);
+        }
+        return result.join('\n');
+    }
+
+    function parseProtocolText(text) {
+        const cleaned = removeCommentsAndIfdefs(text);
+        const lines = cleaned.split(/\r?\n/);
+        recvChannels = []; sendChannels = []; currentValues.clear();
+        for (let timer of queryTimers.values()) clearInterval(timer);
+        queryTimers.clear();
+        let i = 0;
+        while (i < lines.length) {
+            let line = lines[i].trim();
+            if (line.startsWith(';CH')) {
+                const parts = line.split(',');
+                if (parts.length >= 12) {
+                    const chName = parts[1];
+                    const chId = parseInt(parts[3], 10);
+                    const direction = parts[5];
+                    const period = parseInt(parts[6]);
+                    const enable = parts[11] === 'ENABLE';
+                    const fields = [];
+                    i++;
+                    while (i < lines.length) {
+                        let fieldLine = lines[i].trim();
+                        if (fieldLine.startsWith(';') || fieldLine.startsWith('@end')) break;
+                        if (fieldLine.startsWith('@')) {
+                            const fp = fieldLine.split(',');
+                            if (fp.length >= 7) {
+                                fields.push({
+                                    name: fp[0].substring(1), unit: fp[1] || '',
+                                    bitLen: parseInt(fp[3]) || 0, dataType: fp[4] || 'UINT8',
+                                    resolution: parseFloat(fp[5]) || 1, offset: parseFloat(fp[6]) || 0,
+                                    initValue: fp[7] || '0'
+                                });
+                            }
+                        }
+                        i++;
+                    }
+                    const channel = { name: chName, chId, direction, period, enable, fields };
+                    if (direction === 'RECV') recvChannels.push(channel);
+                    else if (direction === 'SEND') sendChannels.push(channel);
+                } else i++;
+            } else i++;
+        }
+        appendLog(`协议加载成功: ${recvChannels.length}个接收, ${sendChannels.length}个发送`);
+        startPeriodicQueries();
+    }
+
+    async function loadProtocolFromFile(file) {
+        if (!file) return;
+        currentProtocolName = file.name;
+        const encoding = document.getElementById('encodingSelect').value;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            let text = e.target.result;
+            if (encoding === 'gbk') {
+                const decoder = new TextDecoder('gbk');
+                const buffer = e.target.result;
+                if (buffer instanceof ArrayBuffer) text = decoder.decode(new Uint8Array(buffer));
+            }
+            parseProtocolText(text);
+            renderRecvTab();
+            renderSendTab();
+        };
+        if (encoding === 'gbk') reader.readAsArrayBuffer(file);
+        else reader.readAsText(file, 'utf-8');
+        document.getElementById('protocolFileName').innerText = currentProtocolName;
+        document.getElementById('protocolFileNameSend').innerText = currentProtocolName;
+    }
+
+    function openFileSelector() {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = '.txt';
+        input.onchange = (e) => { if (e.target.files.length) loadProtocolFromFile(e.target.files[0]); };
+        input.click();
+    }
+
+    // ==================== 通信核心 ====================
+    let currentConnection = null;
+    let connectionType = null;
+    let isConnected = false;
+    let serialReader = null;
+    let bleTxChar = null, bleRxChar = null;
+    let usbDevice = null;
+    let usbInterface = null;
+    let usbInEndpoint = null;
+    let usbOutEndpoint = null;
+	// 帧接收缓冲区
+	let receiveBuffer = new Uint8Array(0);
+	let frameTimer = null;
+	const FRAME_TIMEOUT_MS = 20;  // 帧间隔超时 50ms
+	function tryParseFrames() {
+		console.log("tryParseFrames 被调用，缓冲区长度:", receiveBuffer.length);
+		
+		if (receiveBuffer.length === 0) return;
+		
+		let offset = 0;
+		while (offset + 8 <= receiveBuffer.length) {
+			console.log("检查偏移:", offset, "字节:", 
+				receiveBuffer[offset].toString(16), 
+				receiveBuffer[offset+1].toString(16), 
+				receiveBuffer[offset+2].toString(16));
+			
+			// 严格匹配帧头
+			if (receiveBuffer[offset] !== 0x51 || 
+				receiveBuffer[offset+1] !== 0x54 || 
+				receiveBuffer[offset+2] !== 0x0A) {
+				offset++;
+				continue;
+			}
+			
+			console.log("找到帧头，位置:", offset);
+			
+			// 这里需要根据帧格式正确计算长度
+			let dataLen, totalLen;
+			
+			// 检查 data[4] 是否是命令字 (A1/A2)
+			if (receiveBuffer[offset+4] === 0xA1 || receiveBuffer[offset+4] === 0xA2) {
+				// 升级格式：命令在索引4，长度在索引5-6
+				if (offset + 7 > receiveBuffer.length) break; // 长度字段不完整，等待
+				dataLen = receiveBuffer[offset+5] + (receiveBuffer[offset+6] << 8);
+				totalLen = 7 + dataLen + 2;  // 索引0-6(7字节) + 数据 + CRC
+				console.log("升级格式，dataLen:", dataLen, "totalLen:", totalLen);
+			} else {
+				// 标准格式：命令在索引3，长度在索引4-5
+				if (offset + 6 > receiveBuffer.length) break; // 长度字段不完整，等待
+				dataLen = receiveBuffer[offset+4] + (receiveBuffer[offset+5] << 8);
+				totalLen = 6 + dataLen + 2;  // 索引0-5(6字节) + 数据 + CRC
+				console.log("标准格式，dataLen:", dataLen, "totalLen:", totalLen);
+			}
+			
+			// 关键修复1：验证totalLen合理性（避免0长度或超大长度）
+			if (totalLen < 8 || totalLen > 1024) { // 帧最小8字节，最大限制1024
+				appendLog(`无效的帧长度: ${totalLen}，跳过`, true);
+				offset++;
+				continue;
+			}
+			
+			// 关键修复2：确保缓冲区有足够数据才解析
+			if (offset + totalLen <= receiveBuffer.length) {
+				const frame = receiveBuffer.slice(offset, offset + totalLen);
+				console.log("完整帧，准备解析:", Array.from(frame).map(b=>b.toString(16)).join(' '));
+				appendLog(`收到帧: ${Array.from(frame).map(b=>b.toString(16).padStart(2,'0')).join(' ')}`);
+				parseReceivedData(frame);
+				offset += totalLen;
+			} else {
+				console.log("帧不完整，等待更多数据。已有:", receiveBuffer.length, "需要:", offset + totalLen);
+				break;
+			}
+		}
+		
+		// 清理已处理的数据
+		if (offset > 0) {
+			receiveBuffer = receiveBuffer.slice(offset);
+			console.log("剩余缓冲区长度:", receiveBuffer.length);
+		}
+	}
+
+	function handleReceivedChunk(chunk) {
+		// 追加数据
+		const newBuffer = new Uint8Array(receiveBuffer.length + chunk.length);
+		newBuffer.set(receiveBuffer, 0);
+		newBuffer.set(chunk, receiveBuffer.length);
+		receiveBuffer = newBuffer;
+		
+		// 重置超时定时器（确保最后一次数据后才解析）
+		if (frameTimer) clearTimeout(frameTimer);
+		frameTimer = setTimeout(() => {
+			tryParseFrames();
+			// 解析后清空定时器，避免重复触发
+			frameTimer = null;
+		}, FRAME_TIMEOUT_MS);
+	}
+    async function disconnect() {
+        stopAllQueries();
+        if (serialReader) { try { await serialReader.cancel(); } catch(e) {} serialReader = null; }
+        if (currentConnection) {
+            try {
+                if (connectionType === 'serial') await currentConnection.close();
+                else if (connectionType === 'ble' && currentConnection.gatt) await currentConnection.gatt.disconnect();
+                else if (connectionType === 'usb' && usbDevice) {
+                    if (usbInterface) await usbDevice.releaseInterface(usbInterface.interfaceNumber);
+                    await usbDevice.close();
+                }
+            } catch(e) {}
+        }
+        currentConnection = null;
+        connectionType = null;
+        isConnected = false;
+        bleTxChar = null; bleRxChar = null;
+        usbDevice = null; usbInterface = null;
+        document.getElementById('statusLed').classList.remove('connected');
+        document.getElementById('statusText').innerText = '未连接';
+        document.getElementById('usbConnectBtn').classList.remove('active');
+        document.getElementById('serialConnectBtn').classList.remove('active');
+        document.getElementById('bleConnectBtn').classList.remove('active');
+    }
+
+    function appendLog(msg, isError = false) {
+        const logDiv = document.getElementById('rawDataLog');
+        const wasAtBottom = logDiv.scrollHeight - logDiv.scrollTop <= logDiv.clientHeight + 50;
+        const p = document.createElement('div');
+        p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+        p.style.color = isError ? '#f87171' : '#cbd5e6';
+        logDiv.appendChild(p);
+        while (logDiv.children.length > 100) logDiv.removeChild(logDiv.firstChild);
+        if (wasAtBottom) logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    async function sendRawPacket(bytes) {
+        if (!isConnected) { appendLog("未连接", true); return false; }
+        try {
+            if (connectionType === 'serial') {
+                const writer = currentConnection.writable.getWriter();
+                await writer.write(new Uint8Array(bytes));
+                writer.releaseLock();
+            } else if (connectionType === 'ble' && bleTxChar) {
+                await bleTxChar.writeValue(new Uint8Array(bytes));
+            } else if (connectionType === 'usb' && usbOutEndpoint) {
+                await usbDevice.transferOut(usbOutEndpoint.endpointNumber, new Uint8Array(bytes));
+            } else { appendLog("无发送通道", true); return false; }
+            appendLog(`发送: ${Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join(' ')}`);
+            return true;
+        } catch(e) { appendLog(`发送失败: ${e.message}`, true); return false; }
+    }
+
+    function buildQueryCommand(chId) {
+        const addr = parseAddr(document.getElementById('deviceAddrInput').value);
+        const dataBytes = [addr, chId];
+        const len = dataBytes.length;
+        const packet = [0x51, 0x54, 0x0A, 0xA7, len & 0xFF, (len>>8)&0xFF, ...dataBytes];
+        const crc = crc16(new Uint8Array(packet), packet.length);
+        return [...packet, crc & 0xFF, (crc>>8)&0xFF];
+    }
+
+    function buildSetCommand(chId, dataBytes) {
+        const addr = parseAddr(document.getElementById('deviceAddrInput').value);
+        const totalLen = 1 + 1 + dataBytes.length;
+        const packet = [0x51, 0x54, 0x0A, 0xA8, totalLen & 0xFF, (totalLen>>8)&0xFF, addr, chId, ...dataBytes];
+        const crc = crc16(new Uint8Array(packet), packet.length);
+        return [...packet, crc & 0xFF, (crc>>8)&0xFF];
+    }
+
+	function parseReceivedData(data) {
+		try {
+			if (data.length < 8) return;
+			if (data[0] !== 0x51 || data[1] !== 0x54 || data[2] !== 0x0A) return;
+			let cmd, dataLen, payloadOffset;
+			
+			// 判断帧格式：检查 data[4] 是否是升级命令字（A1/A2）
+			if (data[4] === 0xA1 || data[4] === 0xA2) {
+				// 升级格式：帧头(2) + 设备类型(1) + 设备地址(1) + 命令(1) + 长度(2) + 数据 + CRC
+				cmd = data[4];
+				dataLen = data[5] + (data[6] << 8);
+				payloadOffset = 7;
+			} else {
+				// 标准格式：帧头(2) + 设备类型(1) + 命令(1) + 长度(2) + 地址(1) + 数据 + CRC
+				cmd = data[3];
+				dataLen = data[4] + (data[5] << 8);
+				payloadOffset = 6;
+			}
+			const totalLen = payloadOffset + dataLen + 2;
+			if (data.length < totalLen) return;
+			const payload = data.slice(payloadOffset, payloadOffset + dataLen);
+			const recvCrc = data[payloadOffset + dataLen] + (data[payloadOffset + dataLen + 1] << 8);
+			const calcCrc = crc16(data.slice(0, payloadOffset + dataLen), payloadOffset + dataLen);
+			if (recvCrc !== calcCrc) { appendLog(`CRC校验失败`, true); return; }
+			// 根据命令字处理
+			if (cmd === 0xA7 && payload.length >= 2) {
+				const chId = payload[1];
+				const fieldData = payload.slice(2);
+				updateChannelValue(chId, fieldData);
+			} else if (cmd === 0xA8 && payload.length >= 3) {
+				const status = payload[2];
+				appendLog(status === 1 ? "设置成功" : "设置失败", status !== 1);
+			}
+			// A1/A2 应答不做额外处理，直接转发给升级等待函数
+			
+			// 升级应答转发
+			if (window.pendingUpgradeResolve) {
+				window.pendingUpgradeResolve(data);
+			}
+		} catch(e) {
+			console.error("解析数据出错:", e);
+			appendLog(`数据解析错误: ${e.message}`, true);
+		}
+	}
+
+    function updateChannelValue(chId, rawBytes) {
+        const channel = [...recvChannels, ...sendChannels].find(c => c.chId === chId);
+        if (!channel) return;
+        
+        let offset = 0;
+        const values = {};
+        for (const field of channel.fields) {
+            let value = 0;
+            const byteLen = Math.ceil(field.bitLen / 8);
+            if (offset + byteLen <= rawBytes.length) {
+                if (field.dataType === 'UINT8') value = rawBytes[offset];
+                else if (field.dataType === 'INT8') value = new Int8Array(rawBytes.slice(offset, offset+1))[0];
+                else if (field.dataType === 'UINT16') value = rawBytes[offset] + (rawBytes[offset+1] << 8);
+                else if (field.dataType === 'INT16') value = new Int16Array(rawBytes.slice(offset, offset+2))[0];
+                else if (field.dataType === 'UINT32') value = rawBytes[offset] + (rawBytes[offset+1]<<8) + (rawBytes[offset+2]<<16) + (rawBytes[offset+3]<<24);
+                else if (field.dataType === 'INT32') value = new Int32Array(rawBytes.slice(offset, offset+4))[0];
+                else if (field.dataType === 'STR') {
+                    value = new TextDecoder('utf-8').decode(rawBytes.slice(offset, offset+byteLen)).replace(/\0/g, '');
+                }
+                const rawValue = value * field.resolution + field.offset;
+                let displayValue;
+                if (field.unit === 'HEX') {
+                    displayValue = '0x' + rawValue.toString(16).toUpperCase();
+                } else if (field.unit === 'BIN') {
+                    displayValue = '0b' + rawValue.toString(2);
+                } else {
+                    displayValue = rawValue.toFixed(2);
+                }
+                values[field.name] = displayValue;
+            } else {
+                values[field.name] = '—';
+            }
+            offset += byteLen;
+        }
+        currentValues.set(chId, values);
+        renderRecvTab();
+    }
+
+    async function queryChannel(ch) { if (isConnected) await sendRawPacket(buildQueryCommand(ch.chId)); }
+    async function setChannel(ch, data) { if (isConnected) await sendRawPacket(buildSetCommand(ch.chId, data)); }
+
+    function startPeriodicQueries() {
+        if (!isConnected) return;
+        for (let ch of recvChannels) {
+            if (ch.enable && ch.period > 0 && !queryTimers.has(ch.chId)) {
+                const tid = setInterval(() => { if (isConnected && ch.enable) queryChannel(ch); }, ch.period);
+                queryTimers.set(ch.chId, tid);
+                appendLog(`启动定时查询: ${ch.name} (ID:${ch.chId}) 周期:${ch.period}ms`);
+            }
+        }
+    }
+    function stopAllQueries() { for (let tid of queryTimers.values()) clearInterval(tid); queryTimers.clear(); }
+    function updateChannelQuery(ch, enabled) {
+        if (!isConnected) return;
+        if (enabled && ch.period>0 && !queryTimers.has(ch.chId)) {
+            const tid = setInterval(() => { if (isConnected && ch.enable) queryChannel(ch); }, ch.period);
+            queryTimers.set(ch.chId, tid);
+            appendLog(`启动定时查询: ${ch.name} (ID:${ch.chId})`);
+        } else if (!enabled && queryTimers.has(ch.chId)) {
+            clearInterval(queryTimers.get(ch.chId));
+            queryTimers.delete(ch.chId);
+            appendLog(`停止定时查询: ${ch.name}`);
+        }
+    }
+
+    function packFieldValue(field, valStr) {
+        let num = 0;
+        valStr = valStr.trim();
+        if (valStr.toLowerCase().startsWith('0x')) num = parseInt(valStr, 16);
+        else num = parseFloat(valStr);
+        if (isNaN(num)) num = 0;
+        const bytes = [];
+        const byteLen = Math.ceil(field.bitLen/8);
+        if (field.dataType === 'UINT8') bytes.push(num & 0xFF);
+        else if (field.dataType === 'INT8') bytes.push(new Int8Array([num])[0] & 0xFF);
+        else if (field.dataType === 'UINT16') { bytes.push(num & 0xFF, (num>>8)&0xFF); }
+        else if (field.dataType === 'INT16') { const arr = new Int16Array([num]); bytes.push(arr[0]&0xFF, (arr[0]>>8)&0xFF); }
+        else if (field.dataType === 'STR') {
+            const enc = new TextEncoder();
+            const b = enc.encode(valStr);
+            bytes.push(...Array.from(b.slice(0, byteLen)));
+            while(bytes.length < byteLen) bytes.push(0);
+        } else bytes.push(num & 0xFF);
+        return bytes;
+    }
+
+    // ==================== WebUSB 连接 ====================
+	async function connectWebUSB() {
+		if (!('usb' in navigator)) { appendLog("当前浏览器不支持 WebUSB", true); return; }
+		await disconnect();
+		
+		try {
+			const device = await navigator.usb.requestDevice({ filters: [] });
+			appendLog(`已选择设备: ${device.productName || device.manufacturerName || 'Unknown'}`);
+			
+			await device.open();
+			appendLog("设备已打开");
+			
+			if (device.configuration === null) {
+				await device.selectConfiguration(1);
+				appendLog("已选择配置 1");
+			}
+			
+			// ========== 打印所有接口和端点信息 ==========
+			appendLog("=== USB 接口信息 ===");
+			for (const iface of device.configuration.interfaces) {
+				for (const alt of iface.alternates) {
+					appendLog(`接口 ${iface.interfaceNumber}, 备用 ${alt.alternateSetting}, 类 ${alt.interfaceClass}, 子类 ${alt.interfaceSubclass}, 协议 ${alt.interfaceProtocol}`);
+					for (const ep of alt.endpoints) {
+						appendLog(`  端点 ${ep.endpointNumber}, 方向 ${ep.direction}, 类型 ${ep.type}, 包大小 ${ep.packetSize}`);
+					}
+				}
+			}
+			
+			// 选择第一个有批量端点的接口
+			let foundInterface = null;
+			let inEndpoint = null;
+			let outEndpoint = null;
+			
+			for (const iface of device.configuration.interfaces) {
+				for (const alt of iface.alternates) {
+					// 优先选择批量传输端点
+					const inEp = alt.endpoints.find(ep => ep.direction === 'in' && ep.type === 'bulk');
+					const outEp = alt.endpoints.find(ep => ep.direction === 'out' && ep.type === 'bulk');
+					if (inEp && outEp) {
+						foundInterface = alt;
+						inEndpoint = inEp;
+						outEndpoint = outEp;
+						break;
+					}
+				}
+				if (foundInterface) break;
+			}
+			
+			// 如果没有批量端点，尝试中断端点
+			if (!foundInterface) {
+				for (const iface of device.configuration.interfaces) {
+					for (const alt of iface.alternates) {
+						const inEp = alt.endpoints.find(ep => ep.direction === 'in');
+						const outEp = alt.endpoints.find(ep => ep.direction === 'out');
+						if (inEp && outEp) {
+							foundInterface = alt;
+							inEndpoint = inEp;
+							outEndpoint = outEp;
+							break;
+						}
+					}
+					if (foundInterface) break;
+				}
+			}
+			
+			if (!foundInterface || !inEndpoint || !outEndpoint) {
+				throw new Error(`未找到可用的 IN/OUT 端点`);
+			}
+			
+			appendLog(`选择接口: ${foundInterface.interfaceNumber}, IN端点: ${inEndpoint.endpointNumber} (${inEndpoint.type}), OUT端点: ${outEndpoint.endpointNumber} (${outEndpoint.type})`);
+			
+			await device.claimInterface(foundInterface.interfaceNumber);
+			appendLog("已声明接口");
+			
+			// 尝试设置 DTR/RTS（可选）
+			try {
+				await device.controlTransferOut({
+					requestType: 'class',
+					recipient: 'interface',
+					request: 0x22,  // SET_CONTROL_LINE_STATE
+					value: 0x03,    // DTR=1, RTS=1
+					index: foundInterface.interfaceNumber
+				});
+				appendLog("已发送 SET_CONTROL_LINE_STATE (DTR/RTS 使能)");
+			} catch (e) {
+				appendLog(`设置 DTR/RTS 失败: ${e.message}`, true);
+			}
+			
+			usbDevice = device;
+			usbInterface = foundInterface;
+			usbInEndpoint = inEndpoint;
+			usbOutEndpoint = outEndpoint;
+			connectionType = 'usb';
+			isConnected = true;
+			
+			document.getElementById('statusLed').classList.add('connected');
+			document.getElementById('statusText').innerText = 'USB已连接';
+			document.getElementById('usbConnectBtn').classList.add('active');
+			
+			// ========== 启动接收循环，增加详细打印 ==========
+			appendLog("启动 USB 数据接收循环...");
+			(async () => {
+				while (isConnected && connectionType === 'usb') {
+					try {
+						// 读取USB数据，关键：获取实际读取的字节数
+						const result = await usbDevice.transferIn(usbInEndpoint.endpointNumber, 64); // 建议用64字节缓冲区
+						if (result.status !== 'ok') {
+							appendLog(`USB传输状态异常: ${result.status}`, true);
+							continue;
+						}
+						// 关键：只取实际接收到的字节，丢弃USB填充的0
+						const actualBytes = new Uint8Array(result.data.buffer, 0, result.bytesRead);
+						
+						if (actualBytes.length > 0) {
+							appendLog(`USB 收到 ${actualBytes.length} 字节: ${Array.from(actualBytes).map(b=>b.toString(16).padStart(2,'0')).join(' ')}`);
+							// 传入实际有效数据到解析流程
+							handleReceivedChunk(actualBytes);
+						}
+					} catch (e) {
+						if (isConnected) { // 排除主动断开的情况
+							appendLog(`USB接收错误: ${e.message}`, true);
+							await new Promise(resolve => setTimeout(resolve, 100)); // 错误后延迟重试
+						}
+					}
+				}
+			})();
+			
+			// 可选：发送一个查询命令测试通信（例如查询版本）
+			// 这里不自动发送，让用户手动操作
+			
+			appendLog("WebUSB 连接成功，等待数据...");
+			startPeriodicQueries();
+			
+		} catch (e) {
+			appendLog(`USB连接失败: ${e.message}`, true);
+			await disconnect();
+		}
+	}
+
+    // ==================== WebSerial 连接 ====================
+    async function connectSerial() {
+        if (!('serial' in navigator)) { appendLog("当前浏览器不支持 WebSerial", true); return; }
+        await disconnect();
+        try {
+            const port = await navigator.serial.requestPort();
+            let baud = parseInt(document.getElementById('baudrateSelect').value);
+            if (isNaN(baud)) baud = 115200;
+            await port.open({ baudRate: baud });
+            currentConnection = port;
+            connectionType = 'serial';
+            isConnected = true;
+            document.getElementById('statusLed').classList.add('connected');
+            document.getElementById('statusText').innerText = '串口已连接';
+            document.getElementById('serialConnectBtn').classList.add('active');
+            const reader = port.readable.getReader();
+            serialReader = reader;
+            (async () => {
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) break;
+                        handleReceivedChunk(new Uint8Array(value.buffer));
+                    }
+                } catch(e) { appendLog(`读取错误: ${e.message}`, true); }
+                await disconnect();
+            })();
+            appendLog(`串口连接成功，波特率: ${baud}`);
+            startPeriodicQueries();
+        } catch(e) { appendLog(`串口错误: ${e.message}`, true); }
+    }
+
+    // ==================== 蓝牙连接 ====================
+    async function connectBLE() {
+        if (!('bluetooth' in navigator)) { appendLog("不支持Web蓝牙", true); return; }
+        await disconnect();
+        let svc = document.getElementById('bleServiceUuid').value.trim().toLowerCase();
+        let rxU = document.getElementById('bleRxUuid').value.trim().toLowerCase();
+        let txU = document.getElementById('bleTxUuid').value.trim().toLowerCase();
+        document.getElementById('bleServiceUuid').value = svc;
+        document.getElementById('bleRxUuid').value = rxU;
+        document.getElementById('bleTxUuid').value = txU;
+        try {
+            const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [svc] });
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService(svc);
+            let txChar = await service.getCharacteristic(txU);
+            let rxChar = await service.getCharacteristic(rxU);
+            if (rxChar.properties.notify) {
+                await rxChar.startNotifications();
+                rxChar.addEventListener('characteristicvaluechanged', (e) => {
+                    handleReceivedChunk(new Uint8Array(e.target.value.buffer));
+                });
+            }
+            currentConnection = { device, server, service };
+            bleTxChar = txChar; bleRxChar = rxChar;
+            connectionType = 'ble';
+            isConnected = true;
+            document.getElementById('statusLed').classList.add('connected');
+            document.getElementById('statusText').innerText = '蓝牙已连接';
+            document.getElementById('bleConnectBtn').classList.add('active');
+            appendLog(`蓝牙连接成功`);
+            startPeriodicQueries();
+        } catch(e) { appendLog(`蓝牙错误: ${e.message}`, true); }
+    }
+
+    // ==================== 渲染页面 ====================
+    function renderRecvTab() {
+        const container = document.getElementById('recvChannelsContainer');
+        if (!recvChannels.length) { container.innerHTML = '<div style="padding:40px;text-align:center;">请先加载协议文件</div>'; return; }
+        container.innerHTML = recvChannels.map(ch => `
+            <div class="channel-card">
+                <div class="card-header">
+                    <div><span class="card-title">${ch.name}</span><span class="card-period">ID:${ch.chId} | 周期:${ch.period}ms</span></div>
+                    <div class="enable-checkbox"><input type="checkbox" class="enable-chk" data-chid="${ch.chId}" data-dir="recv" ${ch.enable ? 'checked' : ''}><span>启用</span></div>
+                </div>
+                <div class="fields-container">
+                    ${ch.fields.map(f => `<div class="field-row"><span class="field-name">${f.name}</span><span class="field-value">${currentValues.get(ch.chId)?.[f.name] || '—'} <span class="field-unit">${f.unit}</span></span></div>`).join('')}
+                </div>
+            </div>
+        `).join('');
+        document.querySelectorAll('#recvTab .enable-chk').forEach(cb => {
+            cb.addEventListener('change', (e) => {
+                const chId = parseInt(e.target.dataset.chid);
+                const ch = recvChannels.find(c => c.chId === chId);
+                if (ch) { ch.enable = e.target.checked; updateChannelQuery(ch, ch.enable); }
+            });
+        });
+    }
+
+    function renderSendTab() {
+        const container = document.getElementById('sendChannelsContainer');
+        if (!sendChannels.length) { container.innerHTML = '<div style="padding:40px;text-align:center;">请先加载协议文件</div>'; return; }
+        container.innerHTML = sendChannels.map(ch => `
+            <div class="channel-card">
+                <div class="card-header"><span class="card-title">${ch.name}</span><span class="card-period">ID:${ch.chId}</span></div>
+                <div class="fields-container">
+                    ${ch.fields.map(f => `<div class="field-row"><span class="field-name">${f.name}</span><div><input type="text" class="field-input" data-chid="${ch.chId}" data-field="${f.name}" value="${f.initValue || '0'}"><span class="field-unit">${f.unit}</span></div></div>`).join('')}
+                </div>
+                <button class="send-group-btn" data-chid="${ch.chId}">📤 发送整组</button>
+            </div>
+        `).join('');
+        document.querySelectorAll('#sendTab .send-group-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const chId = parseInt(btn.dataset.chid);
+                const ch = sendChannels.find(c => c.chId === chId);
+                if (!ch) return;
+                let allBytes = [];
+                for (let f of ch.fields) {
+                    const input = document.querySelector(`#sendTab .field-input[data-chid="${chId}"][data-field="${f.name}"]`);
+                    if (input) allBytes.push(...packFieldValue(f, input.value));
+                }
+                if (allBytes.length) await setChannel(ch, allBytes);
+                else appendLog(`通道 ${ch.name} 无数据`, true);
+            });
+        });
+    }
+
+	// ==================== 升级功能（仅修正 A1/A2 格式） ====================
+	let upgradeRunning = false;
+	let upgradeStopRequested = false;
+
+	// 等待特定命令的应答
+	function waitForResponse(cmd, timeoutMs = 5000) {
+		return new Promise((resolve, reject) => {
+			const timeoutId = setTimeout(() => {
+				window.pendingUpgradeResolve = null;
+				reject(new Error(`等待命令 ${cmd.toString(16)} 应答超时`));
+			}, timeoutMs);
+			
+			window.pendingUpgradeResolve = (data) => {
+				clearTimeout(timeoutId);
+				window.pendingUpgradeResolve = null;
+				resolve(data);
+			};
+		});
+	}
+
+	// 在 parseReceivedData 函数末尾添加应答转发
+	// 在 parseReceivedData 函数最后添加：
+	// if (window.pendingUpgradeResolve) {
+	//     window.pendingUpgradeResolve(data);
+	// }
+
+	async function startUpgrade() {
+		if (upgradeRunning) { appendLog("升级进行中，请勿重复开始", true); return; }
+		if (!isConnected) { appendLog("请先连接设备", true); return; }
+		
+		const fileInput = document.getElementById('firmwareFile');
+		if (!fileInput.files.length) { appendLog("请选择固件文件", true); return; }
+		const firmwareFile = fileInput.files[0];
+		const addr = parseAddr(document.getElementById('upgradeAddr').value);
+		const targetVerStr = document.getElementById('targetVersion').value.trim();
+		let targetVer = parseInt(targetVerStr, 16);
+		if (isNaN(targetVer)) targetVer = parseInt(targetVerStr, 10);
+		if (isNaN(targetVer)) { appendLog("无效版本号", true); return; }
+		const skipVersion = document.getElementById('skipVersionCheck').checked;
+
+		const firmwareData = await firmwareFile.arrayBuffer();
+		const firmwareBytes = new Uint8Array(firmwareData);
+		const firmwareSize = firmwareBytes.length;
+
+		upgradeRunning = true;
+		upgradeStopRequested = false;
+		document.getElementById('startUpgradeBtn').disabled = true;
+		document.getElementById('stopUpgradeBtn').disabled = false;
+		document.getElementById('progressBar').style.width = '0%';
+		let success = false;
+
+		try {
+			// ========== 1. 版本查询 (A7 格式保持不变) ==========
+			if (!skipVersion) {
+				appendLog("查询设备版本...");
+				// 保持原有 A7 格式：帧头(2) + 设备类型(1) + 命令(1) + 长度(2) + 地址(1) + 子命令(1)
+				const queryFrame = [0x51, 0x54, 0x0A, 0xA7, 0x02, 0x00, addr, 0x03];
+				const qCrc = crc16(new Uint8Array(queryFrame), queryFrame.length);
+				const fullQuery = [...queryFrame, qCrc & 0xFF, (qCrc>>8)&0xFF];
+				await sendRawPacket(fullQuery);
+				
+				try {
+					const response = await waitForResponse(0xA7, 3000);
+					if (response && response.length >= 14) {
+						const verLow = response[response.length - 6];
+						const verHigh = response[response.length - 5];
+						const currentVer = verLow + (verHigh << 8);
+						appendLog(`当前版本: 0x${currentVer.toString(16).padStart(4,'0')}, 目标版本: 0x${targetVer.toString(16).padStart(4,'0')}`);
+						if (currentVer >= targetVer) {
+							appendLog("当前版本已不低于目标版本，升级取消", true);
+							throw new Error("版本不满足升级条件");
+						}
+					} else {
+						appendLog("版本查询应答异常", true);
+						throw new Error("版本查询失败");
+					}
+				} catch(e) {
+					appendLog(`版本查询失败: ${e.message}`, true);
+					throw e;
+				}
+			}
+
+			// ========== 2. 升级准备帧 (0xA1) 修正格式 ==========
+			appendLog("发送升级准备...");
+			// 修正后的 A1 格式: 帧头(2) + 设备类型(1) + 设备地址(1) + 命令(1) + 长度(2) + 固件大小(4) + 保留(2)
+			const preparePacket = [
+				0x51, 0x54, 0x0A,           // 帧头 + 设备类型
+				addr,                        // 设备地址
+				0xA1,                        // 命令
+				0x06, 0x00,                  // 数据长度 = 6
+				...new Uint8Array(new Uint32Array([firmwareSize]).buffer),  // 固件大小 4字节小端
+				0x00, 0x00                   // 保留
+			];
+			const pCrc = crc16(new Uint8Array(preparePacket), preparePacket.length);
+			const fullPrepare = [...preparePacket, pCrc & 0xFF, (pCrc>>8)&0xFF];
+			await sendRawPacket(fullPrepare);
+			
+			let maxDataLen = 256;
+			let totalPackets = 0;
+			try {
+				const prepareResp = await waitForResponse(0xA1, 5000);
+				if (prepareResp && prepareResp.length >= 14) {
+					const status = prepareResp[7];
+					if (status !== 0) {
+						throw new Error(`准备应答状态异常: ${status}`);
+					}
+					maxDataLen = prepareResp[8] + (prepareResp[9] << 8);
+					totalPackets = prepareResp[10] + (prepareResp[11] << 8);
+					const progLocation = prepareResp[12];
+					appendLog(`准备成功: 最大包长=${maxDataLen}, 总包数=${totalPackets}, 程序位置=${progLocation === 1 ? 'APP' : 'BOOT'}`);
+				} else {
+					throw new Error("准备应答无效");
+				}
+			} catch(e) {
+				appendLog(`升级准备失败: ${e.message}`, true);
+				throw e;
+			}
+
+			// ========== 3. 数据包发送 (0xA2) 修正格式 ==========
+			let offset = 0;
+			let packetIndex = 1;
+			const progressBar = document.getElementById('progressBar');
+			
+			for (let pkt = 1; pkt <= totalPackets; pkt++) {
+				if (upgradeStopRequested) { appendLog("用户停止升级"); break; }
+				
+				const dataLen = Math.min(maxDataLen, firmwareSize - offset);
+				const dataSlice = firmwareBytes.slice(offset, offset + dataLen);
+				const frameDataLen = 2 + dataLen;  // 包序号(2) + 数据
+				// 修正后的 A2 格式: 帧头(2) + 设备类型(1) + 设备地址(1) + 命令(1) + 长度(2) + 包序号(2) + 数据
+				const dataPacket = [
+					0x51, 0x54, 0x0A,           // 帧头 + 设备类型
+					addr,                        // 设备地址
+					0xA2,                        // 命令
+					frameDataLen & 0xFF, (frameDataLen>>8)&0xFF,  // 长度
+					packetIndex & 0xFF, (packetIndex>>8)&0xFF,    // 包序号
+					...dataSlice
+				];
+				const dCrc = crc16(new Uint8Array(dataPacket), dataPacket.length);
+				const fullData = [...dataPacket, dCrc & 0xFF, (dCrc>>8)&0xFF];
+				
+				let retry = 0;
+				let ackOk = false;
+				const timeoutMs = (pkt === 1) ? 15000 : (pkt === totalPackets ? 10000 : 3000);
+				
+				while (retry < 3 && !ackOk && !upgradeStopRequested) {
+					await sendRawPacket(fullData);
+					try {
+						const ack = await waitForResponse(0xA2, timeoutMs);
+						if (ack && ack.length >= 11) {
+							const ackSeqLow = ack[7];
+							const ackSeqHigh = ack[8];
+							const ackSeq = ackSeqLow + (ackSeqHigh << 8);
+							const status = ack[9];
+							if (ackSeq === packetIndex && status === 0) {
+								ackOk = true;
+								appendLog(`包 ${pkt}/${totalPackets} 确认成功`);
+							} else {
+								appendLog(`包 ${pkt} 应答序号或状态错误`, true);
+							}
+						}
+					} catch(e) {
+						retry++;
+						appendLog(`包 ${pkt} 重试 ${retry}/3`, true);
+						if (retry >= 3) throw new Error(`数据包 ${pkt} 发送失败`);
+					}
+				}
+				
+				if (!ackOk) throw new Error(`数据包 ${pkt} 发送失败`);
+				
+				offset += dataLen;
+				packetIndex++;
+				const percent = (offset / firmwareSize) * 100;
+				progressBar.style.width = percent + '%';
+				appendLog(`升级进度: ${percent.toFixed(1)}%`);
+			}
+			
+			if (!upgradeStopRequested) {
+				appendLog("升级完成");
+				success = true;
+			} else {
+				appendLog("升级已停止");
+			}
+		} catch(e) {
+			appendLog(`升级失败: ${e.message}`, true);
+		} finally {
+			upgradeRunning = false;
+			document.getElementById('startUpgradeBtn').disabled = false;
+			document.getElementById('stopUpgradeBtn').disabled = true;
+			if (!success) document.getElementById('progressBar').style.width = '0%';
+			window.pendingUpgradeResolve = null;
+		}
+	}
+
+	function stopUpgrade() {
+		if (upgradeRunning) {
+			upgradeStopRequested = true;
+			appendLog("正在停止升级...");
+		} else {
+			appendLog("当前无进行中的升级");
+		}
+	}
+    // ==================== 初始化 ====================
+    document.getElementById('usbConnectBtn').onclick = connectWebUSB;
+    document.getElementById('serialConnectBtn').onclick = connectSerial;
+    document.getElementById('bleConnectBtn').onclick = connectBLE;
+    document.getElementById('clearLogBtn').onclick = () => { document.getElementById('rawDataLog').innerHTML = '[日志已清空]'; };
+    document.getElementById('refreshRecvBtn').onclick = renderRecvTab;
+    document.getElementById('refreshSendBtn').onclick = renderSendTab;
+    document.getElementById('stopAllTimersBtn').onclick = stopAllQueries;
+    document.getElementById('loadProtocolBtn').onclick = openFileSelector;
+    document.getElementById('loadProtocolBtnSend').onclick = openFileSelector;
+    document.getElementById('startUpgradeBtn').onclick = startUpgrade;
+    document.getElementById('stopUpgradeBtn').onclick = stopUpgrade;
+    
+    document.getElementById('baudrateSelect').addEventListener('change', (e) => {
+        document.getElementById('customBaudrateInput').style.display = e.target.value === 'custom' ? 'inline-block' : 'none';
+    });
+    
+    if (!('serial' in navigator)) {
+        document.getElementById('serialConnectBtn').classList.add('disabled');
+        document.getElementById('serialConnectBtn').disabled = true;
+        document.getElementById('deviceWarning').style.display = 'block';
+    }
+    
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab + 'Tab').classList.add('active');
+        };
+    });
+    
+    appendLog("系统就绪，请加载协议文件");
+    appendLog("📱 手机端请使用「USB连接」或「蓝牙连接」；💻 电脑端可使用「串口连接」");
+</script>
+</body>
+</html>
